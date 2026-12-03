@@ -182,6 +182,81 @@ class RollingDayAhead:
         return out
 
 
+def lookahead_forecast(prices: np.ndarray, t0: int, k: int, H: int, method: str) -> np.ndarray:
+    """Price vector the scheduler sees at decision time for window [t0, t0+H).
+
+    The committed block [t0, t0+k) is known (day-ahead auction results for the delivery day are
+    published before the plan is fixed). Hours after the block are NOT known and are replaced by
+    a forecast built only from prices up to t0+k:
+
+    * ``perfect``     - realised prices (what O4 does; look-ahead upper bound)
+    * ``persistence`` - repeat the committed block (price at t-24 h)
+    * ``weekly``      - same hour one week earlier (t-168 h; falls back to t-24 h at the start)
+    * ``none``        - no look-ahead at all (the window is cut to the committed block)
+    """
+    seen = np.array(prices[t0:t0 + H], dtype=float)
+    if method == "perfect" or H <= k:
+        return seen
+    if method == "none":
+        return seen[:k]
+    for j in range(k, H):
+        t = t0 + j
+        if method == "persistence":
+            src = t - 24 * ((j - k) // 24 + 1)
+        elif method == "weekly":
+            src = t - 168 if t - 168 >= 0 else t - 24 * ((j - k) // 24 + 1)
+        else:
+            raise ValueError(f"unknown forecast method {method!r}")
+        seen[j] = prices[src]
+    return seen
+
+
+@dataclass
+class RollingExAnte:
+    """O5: rolling 48 h LP, commit 24 h, but only the committed day's prices are known.
+
+    Same SOC carry-over as O4 (`RollingDayAhead`); the difference is the information set: hours
+    beyond the committed block use a price forecast (`lookahead_forecast`). With
+    ``forecast="perfect"`` it reproduces O4 exactly.
+    """
+
+    forecast: str = "persistence"
+    look_ahead_h: int = 48
+    commit_h: int = 24
+
+    @property
+    def name(self) -> str:
+        return {"none": "O5_myopic_24h"}.get(self.forecast, f"O5_exante_{self.forecast}")
+
+    def schedule(self, prices: np.ndarray, design: DesignPoint, capacity_w: float,
+                 h2_cap_mol: float, o2_cap_mol: float) -> np.ndarray:
+        prices = np.asarray(prices, dtype=float)
+        n = len(prices)
+        out = np.zeros(n)
+        h2_need = design.h2_need_mol_s
+        dt = 3600.0
+        h2_level = 0.5 * h2_cap_mol
+        o2_level = 0.5 * o2_cap_mol
+        t0 = 0
+        while t0 < n:
+            H = min(self.look_ahead_h, n - t0)
+            k = min(self.commit_h, n - t0)
+            seen = lookahead_forecast(prices, t0, k, H, self.forecast)
+            sh_frac = (h2_level / h2_cap_mol) if h2_cap_mol > 0 else 0.0
+            so_frac = (o2_level / o2_cap_mol) if o2_cap_mol > 0 else 0.0
+            sched = _lp_schedule(seen, design, capacity_w, h2_cap_mol, o2_cap_mol,
+                                 s0_h_frac=sh_frac, s0_o_frac=so_frac)
+            out[t0:t0 + k] = sched[:k]
+            for i in range(k):
+                h2_prod = design.h2_from_power_mol_s(out[t0 + i])
+                o2_prod = h2_prod * 0.5
+                h2_level = min(max(h2_level + (h2_prod - h2_need) * dt, 0.0), max(h2_cap_mol, 0.0))
+                o2_level = min(max(o2_level + (o2_prod - design.o2_need_mol_s) * dt, 0.0), max(o2_cap_mol, 0.0))
+            t0 += k
+        return out
+
+
+EXANTE = {"O5_exante_persistence": "persistence", "O5_exante_weekly": "weekly", "O5_myopic_24h": "none"}
 
 
 def run_strategy(config: str, design: DesignPoint, prices: Sequence[float],

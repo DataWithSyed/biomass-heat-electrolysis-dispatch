@@ -1,0 +1,4 @@
+config,O1_follow_demand,O3_perfect_foresight,O4_rolling_day_ahead,O5_exante_persistence,O5_exante_weekly,O5_myopic_24h,O4_rolling_day_ahead_share_of_O3_saving,O5_exante_weekly_share_of_O3_saving,O5_exante_persistence_share_of_O3_saving,O5_myopic_24h_share_of_O3_saving
+oxy_full,268.1103,206.0517,210.5224,216.0351,212.3859,217.5171,0.9280,0.8979,0.8391,0.8152
+oxy_none_elec,98.4365,75.3867,77.0473,79.0948,77.7394,79.6452,0.9280,0.8979,0.8391,0.8152
+oxy_partial,210.1097,162.3422,165.7834,170.0266,167.2177,171.1673,0.9280,0.8979,0.8391,0.8152

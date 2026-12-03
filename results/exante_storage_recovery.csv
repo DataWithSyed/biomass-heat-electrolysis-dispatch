@@ -1,0 +1,5 @@
+storage_h,O1_follow_demand,O3_perfect_foresight,O4_rolling_day_ahead,O5_exante_persistence,O5_exante_weekly,O5_myopic_24h,O4_rolling_day_ahead_share_of_O3_saving,O5_exante_weekly_share_of_O3_saving,O5_exante_persistence_share_of_O3_saving,O5_myopic_24h_share_of_O3_saving
+6.0000,268.1103,215.7255,215.7335,217.8112,218.8063,217.9941,0.9998,0.9412,0.9602,0.9567
+12.0000,268.1103,210.4668,211.4406,216.1680,215.6888,217.6552,0.9831,0.9094,0.9011,0.8753
+24.0000,268.1103,206.0517,210.5224,216.0351,212.3859,217.5171,0.9280,0.8979,0.8391,0.8152
+48.0000,268.1103,202.8613,210.2718,215.7924,211.7237,217.2664,0.8864,0.8642,0.8018,0.7792

@@ -13,7 +13,7 @@ import pandas as pd
 from biomass_heat import GasStorage, FollowDemand, PriceThreshold
 
 from .design import DesignPoint
-from .strategies import FixedSchedule, PerfectForesightLP, RollingDayAhead
+from .strategies import EXANTE, FixedSchedule, PerfectForesightLP, RollingDayAhead, RollingExAnte
 
 
 def settle_constant(design: DesignPoint, prices: Sequence[float], strategy_name: str,
@@ -60,6 +60,9 @@ def settle_constant(design: DesignPoint, prices: Sequence[float], strategy_name:
         power = PerfectForesightLP().schedule(prices, design, capacity_w, h2_cap_mol, o2_cap_mol)
     elif strategy_name == "O4_rolling_day_ahead":
         power = RollingDayAhead().schedule(prices, design, capacity_w, h2_cap_mol, o2_cap_mol)
+    elif strategy_name in EXANTE:
+        power = RollingExAnte(forecast=EXANTE[strategy_name]).schedule(prices, design, capacity_w,
+                                                                        h2_cap_mol, o2_cap_mol)
     else:
         raise ValueError(strategy_name)
 

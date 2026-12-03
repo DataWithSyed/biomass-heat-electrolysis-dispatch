@@ -128,3 +128,50 @@ def test_o4_carries_soc_between_windows(prices, dp_full, monkeypatch):
     # later windows start from the carried SOC, not a reset to 50 %
     assert any(abs(h - 0.5) > 1e-3 for h, _ in calls[1:])
     assert all(0.0 <= h <= 1.0 and 0.0 <= o <= 1.0 for h, o in calls)
+
+
+# ---- v0.2.0: ex-ante look-ahead (O5) --------------------------------------------------------
+
+from bhed.strategies import RollingDayAhead, RollingExAnte, lookahead_forecast  # noqa: E402
+
+
+def test_lookahead_forecast_uses_only_known_prices():
+    p = np.arange(400, dtype=float)
+    k, H = 24, 48
+    # committed block is seen as is
+    for m in ("perfect", "persistence", "weekly"):
+        assert np.array_equal(lookahead_forecast(p, 200, k, H, m)[:k], p[200:224])
+    # persistence repeats the block; weekly uses t-168; neither reads an hour >= t0 + k
+    assert np.array_equal(lookahead_forecast(p, 200, k, H, "persistence")[k:], p[200:224])
+    assert np.array_equal(lookahead_forecast(p, 200, k, H, "weekly")[k:], p[224 - 168:248 - 168])
+    assert lookahead_forecast(p, 200, k, H, "persistence")[k:].max() < 224
+    assert lookahead_forecast(p, 200, k, H, "weekly")[k:].max() < 224
+    # start of the series: weekly falls back to persistence
+    assert np.array_equal(lookahead_forecast(p, 0, k, H, "weekly")[k:], p[0:24])
+    assert len(lookahead_forecast(p, 200, k, H, "none")) == k
+    with pytest.raises(ValueError):
+        lookahead_forecast(p, 200, k, H, "magic")
+
+
+def test_exante_perfect_reproduces_o4(prices):
+    dp = design_point("oxy_full")
+    cap = dp.el_electrolyser_mw * 1e6 * 1.5
+    h2, o2 = storage_hours_to_mol(dp, 24.0)
+    a = RollingDayAhead().schedule(prices.values, dp, cap, h2, o2)
+    b = RollingExAnte(forecast="perfect").schedule(prices.values, dp, cap, h2, o2)
+    assert np.allclose(a, b)
+
+
+@pytest.mark.parametrize("strat", ["O5_exante_weekly", "O5_exante_persistence", "O5_myopic_24h"])
+def test_exante_strategies_feasible_and_bounded(prices, strat):
+    dp = design_point("oxy_full")
+    cap = dp.el_electrolyser_mw * 1e6 * 1.5
+    h2, o2 = storage_hours_to_mol(dp, 24.0)
+    cost = {}
+    for s in ("O1_follow_demand", "O3_perfect_foresight", strat):
+        m = summarise(run_strategy("oxy_full", dp, prices.values, s, cap, h2, o2), cap, heat_mw=dp.heat_mw)
+        assert m["h2_unserved_kg"] < 1e-3
+        cost[s] = m["eur_per_mwh_heat"]
+    # never better than perfect foresight, never worse than following demand
+    assert cost["O3_perfect_foresight"] - 1e-6 <= cost[strat] <= cost["O1_follow_demand"] + 1e-6
+    assert RollingExAnte(forecast="none").name == "O5_myopic_24h"

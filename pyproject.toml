@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "biomass-heat-electrolysis-dispatch"
-version = "0.1.0"
+version = "0.2.0"
 description = "Price-dependent electrolysis and H2/O2 storage dispatch for biomass process-heat chains on real DE-LU day-ahead prices."
 readme = "README.md"
 license = { text = "MIT" }
